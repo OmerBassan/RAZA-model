@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.env
+
+# IntelliJ / vscode
+.idea/
+.vscode/
+
+# Project Data & Models
+data/raw/
+data/processed/
+checkpoints/
+output/
+*.pt
+*.parquet
+*.log
+
+# Windows
+Thumbs.db
+Desktop.ini
