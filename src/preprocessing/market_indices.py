@@ -1,7 +1,7 @@
 import csv
 import torch
 import logging
-import os
+
 import pandas as pd
 from typing import List, Optional
 
@@ -11,6 +11,16 @@ from src.modeling.index_encoder import IndexTemporalEmbedder, CorrelationGraphBu
 logger = logging.getLogger(__name__)
 
 class Index:
+    """
+    Represents a market index with its metadata and weekly returns.
+    
+    Attributes:
+        ticker: Symbol/Ticker of the index.
+        country: Country name associated with the index.
+        sector: Sector or category of the index.
+        returns: List of weekly return values (typically 52 weeks).
+        embedding: Tensor embedding of the index after processing.
+    """
     def __init__(self, ticker, country, sector, returns=None):
         self.ticker = ticker
         self.country = country
@@ -20,8 +30,16 @@ class Index:
 
 def load_indices_from_csv(csv_path) -> List[Index]:
     """
-    Loads indices from CSV where first columns are:
-    'ticker', 'country', 'sector', followed by 52 weekly returns.
+    Loads indices from a CSV file.
+    
+    Expected CSV format:
+    - Columns: ticker, country, sector, week_1, week_2, ..., week_52
+    
+    Args:
+        csv_path: Path to the CSV file.
+        
+    Returns:
+        List of Index objects loaded from the CSV.
     """
     indices = []
     try:
@@ -49,9 +67,15 @@ def load_indices_from_csv(csv_path) -> List[Index]:
     return indices
 
 
-def build_returns_tensor_from_indices(index_list: List[Index]):
+def build_returns_tensor_from_indices(index_list: List[Index]) -> torch.Tensor:
     """
-    Returns: Tensor (N, 1, 52)
+    Constructs a returns tensor from a list of Index objects.
+    
+    Args:
+        index_list: List of Index objects.
+        
+    Returns:
+        Tensor of shape (N, 1, 52) containing the weekly returns.
     """
     tensors = []
     for idx in index_list:
@@ -65,9 +89,13 @@ def build_returns_tensor_from_indices(index_list: List[Index]):
     return torch.stack(tensors)
 
 
-def assign_embeddings_to_indices(index_list, embeddings_tensor):
+def assign_embeddings_to_indices(index_list: List[Index], embeddings_tensor: torch.Tensor):
     """
-    Updates `embedding` field of each Index.
+    Assigns computed embeddings back to their corresponding Index objects.
+    
+    Args:
+        index_list: List of Index objects.
+        embeddings_tensor: Tensor of shape (N, d_emb) containing computed embeddings.
     """
     assert len(index_list) == embeddings_tensor.size(0), "Mismatch between indices count and tensor size"
 
@@ -86,14 +114,23 @@ def assign_final_embeddings_to_indices(index_list, final_tensor):
         idx.embedding = final_tensor[i]
 
 
-def run_index_embedding_pipeline(csv_path=None):
+def run_index_embedding_pipeline(csv_path: Optional[str] = None):
     """
-    Pipeline to generate index embeddings:
-    1. Load from CSV
-    2. Conv1D Temporal Embedding
-    3. Correlation Graph construction
-    4. GNN Update
-    5. Save results
+    Executes the full pipeline to generate and save index embeddings.
+    
+    Steps:
+    1. Load index data from CSV.
+    2. Convert returns to tensor format.
+    3. Generate temporal embeddings using Conv1D.
+    4. Construct a correlation graph based on clusters (country/sector).
+    5. Update embeddings using GNN (Correlation Attention).
+    6. Save final embeddings to CSV and PT files.
+    
+    Args:
+        csv_path: Optional path to override the default input CSV.
+        
+    Returns:
+        List of Index objects with populated embeddings.
     """
     csv_path = csv_path or settings.WEEKLY_RETURNS_RAW
     logging.basicConfig(level=logging.INFO)

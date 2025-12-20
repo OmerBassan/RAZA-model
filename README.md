@@ -1,87 +1,184 @@
+
 # Graph-aware Market & Macro Forecasting (RAZA)
 
-**Project ID:** raza_model  
-**Objective:** Short-term (1-week ahead) prediction of index returns by integrating graph-based country data (GNN) and temporal index embeddings.
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c)
+![GNN](https://img.shields.io/badge/Graph_Neural_Networks-PyG-green)
+![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
-## Overview
+**RAZA** is a production-grade forecasting system designed to predict short-term (1-week ahead) market index returns. It uniquely integrates global macroeconomic relationships (via Graph Neural Networks on trade data) with micro-market signals (via Temporal Convolutional Networks on index returns).
 
-RAZA is a forecasting system capable of modeling complex market dependencies. It combines macro-economic signals with market data using a unique dual-branch architecture:
+---
 
-1.  **Country Branch (GNN):** models global economic relationships using a graph where nodes are countries and edges represent trade flows (import/export). It uses Graph Neural Networks (e.g., GAT/GraphSAGE) to learn country-level representations.
-2.  **Index Branch (Temporal Conv1D):** models specific market index behaviors using 1D temporal convolutions on historical returns.
-3.  **Fusion Layer:** A final MLP head that combines the learned country and index representations to predict the next week's return.
+## 🏗️ System Architecture
 
-## Key Features
+The model uses a **Dual-Branch Fusion Architecture**:
 
-*   **Graph-Based Modeling:** Uses global trade networks to inform market predictions.
-*   **Temporal Embeddings:** Captures time-series patterns in market indices.
-*   **Walk-Forward Evaluation:** rigorous validation scheme simulating real-world weekly/monthly updates.
-*   **Dual-Branch Fusion:** Effectively mixes macro (country) and micro (index) signals.
-*   **Modern Config:** Uses Pydantic for type-safe, environment-aware configuration.
+```mermaid
+graph TD
+    subgraph "Macro Branch (Global Context)"
+    A[Country Features] --> B(GraphSAGE / GAT)
+    C[Trade Network] --> B
+    B --> D[Country Embeddings]
+    end
 
-## Project Structure
+    subgraph "Micro Branch (Market Signals)"
+    E[Index Returns Time-Series] --> F(1D CNN / Temporal Conv)
+    F --> G[Index Embeddings]
+    end
 
-```text
-Project-root/
-├── data/               # Data storage
-│   ├── raw/            # Raw input data
-│   └── processed/      # Processed Parquet/PT files (Embeddings, Graphs)
-├── checkpoints/        # Model checkpoints
-├── src/                # Source code
-│   ├── config/         # Pydantic Settings
-│   ├── preprocessing/  # Feature pipelines (County Features, Trade Graph, Market Indices)
-│   ├── modeling/       # PyTorch model definitions (GNN, Encoder, Fusion)
-│   ├── training/       # Training loops (Trainer)
-│   ├── eval/           # Evaluation metrics and reporting
-│   └── utils/          # Shared utilities
-└── scripts/            # Utility and smoke test scripts
+    D --> H(Fusion Layer - MLP)
+    G --> H
+    H --> I[Final Prediction (t+1)]
 ```
 
-## Installation
+For more details, see [Architecture Documentation](docs/architecture.md).
 
-1.  Clone the repository.
-2.  Install dependencies:
-    ```bash
-    pip install -r requirements.txt
-    ```
-    *Note: This project relies on `torch` and `torch_geometric`. Ensure you have the correct versions installed for your CUDA environment if applicable.*
+---
 
-## Usage
+## 🚀 Key Features
 
-### 1. Feature Engineering
-Run pipelines to prepare data:
+*   **Graph-Based Reasoning:** Explicitly models the global supply chain and economic dependencies between nations.
+*   **Walk-Forward Validation:** Implements a rigorous validation scheme that simulates real-world production deployment (training on past, strictly predicting future).
+*   **Production Engineering:**
+    *   **Type-Safe Configuration:** Centralized settings management using `pydantic`.
+    *   **Reproducibility:** Explicit seeding for deterministic training runs.
+    *   **Robust Data Pipeline:** Cached data loading and validated ingestion steps.
+    *   **Comprehensive Testing:** Unit and integration tests ensure stability.
 
-*   **Country Features:** `python -m src.preprocessing.country_features`
-*   **Trade Graph:** `python -m src.preprocessing.trade_graph`
-*   **Market Indices:** `python -m src.preprocessing.market_indices`
+---
 
-### 2. Training
-To train the model using the Walk-Forward Evaluation scheme:
+## 📂 Project Structure
+
+```text
+src/
+├── config/           # Pydantic settings & env handling
+├── country/          # Macro feature collection & Trade graph logic
+├── data/             # Datasets & Dataloaders (FusionDataset)
+├── eval/             # Walk-Forward validation & Metrics (IC, MAE)
+├── modeling/         # PyTorch Modules (GNN, TCN, FusionHead)
+├── preprocessing/    # ETL pipelines (Country, Trade, Market Indices)
+├── training/         # Training loop & Checkpointing
+└── utils/            # Logging, Seeds, Exceptions
+
+scripts/
+├── fetch_data.py         # Entrypoint to fetch YF market data
+├── smoke_test.py         # Fast E2E sanity check
+└── integration_checks.py # Data integrity validation
+
+tests/                    # Pytest suite
+docs/                     # Documentation & Assets
+```
+
+---
+
+## ⚡ Quickstart
+
+### 1. Installation
+
+```bash
+# Clone the repo
+git clone https://github.com/yourusername/raza-model.git
+cd raza-model
+
+# Create environment (recommended)
+python -m venv venv
+# Linux/Mac:
+source venv/bin/activate
+# Windows:
+.\venv\Scripts\activate
+
+# Install dependencies
+pip install -r requirements.txt
+```
+
+### 2. Environment Setup
+
+Create a `.env` file (optional) to override defaults:
+
+```bash
+cp .env.example .env  # Or just create one
+```
+
+**Example `.env`:**
+```ini
+TRAIN_DEVICE=cuda
+TRAIN_BATCH_SIZE=64
+INDEX_HISTORY_WEEKS=52
+```
+
+### 3. Data Preparation
+
+Build the necessary artifacts (Features -> Graph -> Embeddings):
+
+```bash
+# 1. Process Country Features & Trade Graph
+python -m src.preprocessing.country_features
+python -m src.preprocessing.trade_graph
+
+# 2. Fetch Market Data & Create Embeddings
+python scripts/fetch_data.py --mode history --weeks 52
+python -m src.preprocessing.market_indices
+```
+
+### 4. Training
+
+Run the training loop (includes Walk-Forward Verification):
 
 ```bash
 python -m src.training.trainer
 ```
 
-### 3. Testing
-Run smoke tests to verify pipeline integrity:
+*Outputs will be saved to `checkpoints/`.*
+
+---
+
+## ⚙️ Configuration
+
+Configuration is managed via `src/config/settings.py`. Key parameters (overridable via `.env`):
+
+| Parameter | Default | Description |
+| :--- | :--- | :--- |
+| `TRAIN_EPOCHS` | `50` | Training epochs per cycle |
+| `TRAIN_LR` | `1e-3` | Learning rate (AdamW) |
+| `TRAIN_DEVICE` | `cpu` | `cpu` or `cuda` |
+| `INDEX_HISTORY_WEEKS` | `52` | Lookback window size |
+| `EVAL_WALKFORWARD_ENABLED` | `True` | enable rigorous time-series eval |
+
+---
+
+## 🧪 Development
+
+### Running Tests
+
 ```bash
-python -m scripts.smoke_test index_embedding_pipeline
-python -m scripts.smoke_test country_graph_pipeline
+# Run full suite
+pytest
+
+# Run fast sanity check
+python scripts/smoke_test.py
 ```
 
-## Artifacts
+### Code Style
 
-The system generates several key artifacts in `data/processed/`:
+We use `black` and `ruff`.
 
-*   `country_graph.pt`: The constructed country graph (nodes & edges).
-*   `indices_embeddings.pt`: Learned time-series embeddings for indices.
-*   `bilateral_trade.parquet`: Processed trade network data.
-*   `predictions_week_YYYY-MM-DD.parquet`: Final output predictions.
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+black .
+```
 
-## Methodology
+---
 
-*   **Loss Function:** Huber Loss.
-*   **Metrics:** MAE, RMSE, IC (Information Coefficient - Spearman), R2.
-*   **Updates:**
-    *   *Weekly:* Returns, Predictions.
-    *   *Monthly:* Trade data, macro features.
+## 📊 Methodology
+
+*   **Primary Metric:** **Information Coefficient (IC)** - Spearman correlation between predicted and actual ranks.
+*   **Loss Function:** **Huber Loss** - Robust regression loss.
+*   **Data Split:** Pure Walk-Forward (Expanding Window) to prevent look-ahead bias.
+
+---
+
+## License
+
+TBD.

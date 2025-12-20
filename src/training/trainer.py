@@ -14,6 +14,7 @@ from src.config.settings import settings
 from src.eval.losses import HuberLoss
 from src.eval.walkforward import walk_forward_evaluate
 from src.eval.metrics import mae, rmse, r2, ic_spearman
+from src.utils.exceptions import ModelError
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +154,15 @@ class TrainState:
 
 class Trainer:
     def __init__(self, model: nn.Module):
+        """
+        Initialize the trainer.
+        
+        Args:
+            model: PyTorch module to train (must be nn.Module)
+        """
+        if not isinstance(model, nn.Module):
+             raise ValueError(f"Model must be an instance of nn.Module, got {type(model)}")
+             
         self.model = model
         self.device = torch.device(settings.TRAIN_DEVICE)
         self.model.to(self.device)
@@ -174,6 +184,15 @@ class Trainer:
 
     # ------------- One Epoch -------------
     def train_one_epoch(self, loader) -> float:
+        """
+        Train the model for one epoch.
+        
+        Args:
+            loader: DataLoader instance
+            
+        Returns:
+            Average loss for the epoch
+        """
         self.model.train()
         total_loss, n = 0.0, 0
         for batch in loader:
@@ -186,7 +205,7 @@ class Trainer:
                 # Optimized: UnifiedModel.forward now handles tuple(z_index, z_country) internally
                 pred = self.model(X)
             except Exception as e:
-                raise RuntimeError(f"Model forward failed: {e}")
+                raise ModelError(f"Model forward failed: {e}") from e
 
             pred = _ensure_1d(pred)
             if pred.shape[0] != y.shape[0]:
@@ -206,6 +225,15 @@ class Trainer:
 
     @torch.no_grad()
     def validate(self, loader) -> Dict[str, float]:
+        """
+        Validate the model.
+        
+        Args:
+            loader: DataLoader for validation
+            
+        Returns:
+            Dictionary of metrics (loss, mae, rmse, etc.)
+        """
         self.model.eval()
         using_ema = self.ema is not None
         if using_ema:
@@ -244,6 +272,16 @@ class Trainer:
 
     # ------------- Fit Loop -------------
     def fit(self, train_loader, val_loader=None) -> Dict[str, list]:
+        """
+        Run the full training loop with early stopping.
+        
+        Args:
+            train_loader: DataLoader for training
+            val_loader: Optional DataLoader for validation
+            
+        Returns:
+            History dictionary containing loss and metrics per epoch
+        """
         patience = settings.EARLY_STOPPING_PATIENCE
         no_improve = 0
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Dict, List, Any, Optional, Iterable, Tuple
 import os
 import logging
+from functools import lru_cache
 import numpy as np
 import pandas as pd
 import torch
@@ -76,6 +77,7 @@ def _normalize_country_ids(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+@lru_cache(maxsize=1)
 def _read_weekly_returns() -> pd.DataFrame:
     """
     Reads weekly_returns.csv.
@@ -122,6 +124,7 @@ def _read_weekly_returns() -> pd.DataFrame:
     return df[cols].copy()
 
 
+@lru_cache(maxsize=1)
 def _read_index_embeddings() -> pd.DataFrame:
     """
     Reads indices_embeddings.csv.
@@ -145,6 +148,7 @@ def _read_index_embeddings() -> pd.DataFrame:
     return df[keep].copy()
 
 
+@lru_cache(maxsize=1)
 def _read_country_embeddings(path_override: Optional[str] = None) -> pd.DataFrame:
     """
     Reads country_embeddings.csv (from CountryGNN).

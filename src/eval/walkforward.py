@@ -2,17 +2,17 @@
 """
 Walk-Forward Evaluation for time-ordered financial data.
 
-תואם לפרויקט הקיים:
-- לא מסתמך על פונקציות לא קיימות.
-- משתמש ב-configuration (cfg) אם רוצים, אך הפרמטרים כולם קיימים עם ברירות מחדל בפונקציה.
-- תומך בדאטהסט שמחזיר (X, y) או (X, y, meta) — כפי שממומש ב-trainer.
-- מאפשר שני מצבים:
-  (A) הערכה בלבד: לא מבצע אימון בכל חלון (ברירת מחדל, יציב ומהיר).
-  (B) Refit עדין לכל חלון: מבצע כמה צעדים בודדים של עדכון משקלים (עם Dropout פעיל), כדי לבדוק עמידות.
-- כולל "feature dropout" אופציונלי על הקלט (אם X הוא Tensor), כדי לאתגר את המודל.
-- מחזיר גם ממוצעי מדדים (MAE/RMSE/R2/IC) וגם סדרת תחזיות לכל נקודת בדיקה.
+Compatible with the existing project:
+- Does not rely on missing functions.
+- Uses configuration via `settings` but parameters are overrideable.
+- Supports dataset returning (X, y) or (X, y, meta) — as implemented in `trainer`.
+- Allows two modes:
+  (A) Evaluation only: No training per window (default, stable, fast).
+  (B) Fine-tune Refit: Runs a few update steps (with Dropout active), to test robustness.
+- Includes optional "feature dropout" on input (if X is Tensor).
+- Returns both average metrics (MAE/RMSE/R2/IC) and prediction series.
 
-הערה: עמודת המדינה נקראת אצלנו "country" (לידע כללי באינטגרציה). כאן לא נוגעים בדאטה-פריים ישירות.
+Note: The country column is internally referred to as "country".
 """
 
 from __future__ import annotations
@@ -29,17 +29,20 @@ from src.eval.metrics import mae, rmse, r2, ic_spearman
 
 
 # ----------------------------
-# כלי עזר פנימיים
+# Internal Utilities
 # ----------------------------
 def _unpack_batch(batch):
-    # תומך גם ב-(X,y) וגם ב-(X,y,meta)
+    """
+    Unpacks batch into X, y, meta.
+    Supports (X, y) and (X, y, meta) formats.
+    """
     if isinstance(batch, (list, tuple)):
         if len(batch) == 2:
             X, y = batch
             meta = None
         else:
             X, y, meta = batch
-        # squeeze ליעד במקרה שהוא בצורה [B,1]
+        # Squeeze target if it is [B,1]
         if isinstance(y, torch.Tensor) and y.ndim > 1 and y.shape[-1] == 1:
             y = y.squeeze(-1)
         return X, y, meta
@@ -64,17 +67,17 @@ def _ensure_tensor_1d(x: torch.Tensor) -> torch.Tensor:
 
 def _spearman_ic(pred: torch.Tensor, target: torch.Tensor) -> float:
     """
-    גרסת IC פנימית, כדי לא לשנות קבצים אחרים:
-    מחשבת מתאם ספירמן בין pred ל-target.
+    Internal IC version to avoid changing other files:
+    Calculates Spearman correlation between pred and target.
     """
     if pred.numel() < 2:
         return float("nan")
-    # דירוגים
+    # Ranks
     pr = torch.argsort(torch.argsort(pred))
     tr = torch.argsort(torch.argsort(target))
     pr = pr.float()
     tr = tr.float()
-    # מתאם פירסון על הדירוגים
+    # Pearson correlation on ranks
     pr_c = pr - pr.mean()
     tr_c = tr - tr.mean()
     denom = pr_c.norm() * tr_c.norm()
@@ -85,8 +88,8 @@ def _spearman_ic(pred: torch.Tensor, target: torch.Tensor) -> float:
 
 def _feature_dropout(x: torch.Tensor, p: float) -> torch.Tensor:
     """
-    מפיל תכונות (עמודות) אקראיות בהסתברות p מבלי לשנות את הממדים:
-    מממש ע"י מסכה בינארית ברמת אלמנט. מתאים לנתוני טנזור בצורת [B, D] או [B, T, D].
+    Drops random features (columns) with probability p without changing dimensions.
+    Implemented via element-wise binary mask. Suitable for tensor [B, D] or [B, T, D].
     """
     if p <= 0.0:
         return x
@@ -97,7 +100,7 @@ def _feature_dropout(x: torch.Tensor, p: float) -> torch.Tensor:
 
 
 # ----------------------------
-# ליבת ה-Walk-Forward
+# Walk-Forward Core
 # ----------------------------
 @torch.no_grad()
 def _eval_on_loader(model: nn.Module, loader: DataLoader, device: torch.device) -> Tuple[torch.Tensor, torch.Tensor]:
@@ -135,27 +138,27 @@ def walk_forward_evaluate(
     verbose: bool = True,
 ) -> Dict[str, Any]:
     """
-    מבצע Walk-Forward Evaluation על dataset מסודר בזמן.
+    Performs Walk-Forward Evaluation on time-ordered data.
 
-    פרמטרים:
-    - model: המודל המאומן (ייעשה לו deepcopy אם refit_per_window=True).
-    - dataset: כל אובייקט Dataset שתומך באינדוקס כרונולוגי.
-    - device: מכשיר ריצה; אם None ייבחר אוטומטית (cuda אם זמין).
-    - window: גודל חלון אימון; ברירת מחדל settings.EVAL_TRAIN_WINDOW_WEEKS.
-    - stride: צעד הזזה; ברירת מחדל settings.EVAL_TEST_STRIDE_WEEKS.
-    - batch_size: גודל באץ' להערכה/אימון בתוך החלון.
-    - criterion: פונקציית הפסד; אם None ונעשה refit, תיזרק שגיאה.
-    - refit_per_window: אם True, מבצע עדכון משקלים עדין בכל חלון (AdamW).
-    - refit_epochs: מספר אפוקים קטנים לכל חלון (ברירת מחדל 3).
-    - feature_dropout_p: הסתברות להפלת מאפייני קלט (Data Dropout) בזמן אימון החלון.
-    - verbose: הדפסה למסך.
+    Args:
+        model: Trained model (a deepcopy is made if refit_per_window=True).
+        dataset: Any Dataset object supporting sequence indexing (time-ordered).
+        device: Calculation device; if None, chosen automatically (cuda/cpu).
+        window: Training window size; defaults to settings.EVAL_TRAIN_WINDOW_WEEKS.
+        stride: Step stride size; defaults to settings.EVAL_TEST_STRIDE_WEEKS.
+        batch_size: Batch size for evaluation/training within window.
+        criterion: Loss function; required if refit_per_window=True.
+        refit_per_window: If True, performs fine-tuning (AdamW) updates per window.
+        refit_epochs: Number of small fine-tuning epochs per window (default 3).
+        feature_dropout_p: Probability for input feature dropout during window refit.
+        verbose: Print progress to stdout.
 
-    מחזיר:
-    dict עם שדות:
-      - "preds": List[float]
-      - "targets": List[float]
-      - "indices": List[int]  (אינדקסי הבדיקה)
-      - "metrics": Dict[str, float]  (MAE/RMSE/R2/IC ממוצעים על כל נקודות הבדיקה)
+    Returns:
+        dict containing:
+          - "preds": List[float]
+          - "targets": List[float]
+          - "indices": List[int] (test indices)
+          - "metrics": Dict[str, float] (Average MAE/RMSE/R2/IC across all test points)
     """
     device = device or (torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu"))
     window = int(window or settings.EVAL_TRAIN_WINDOW_WEEKS)
@@ -173,7 +176,7 @@ def walk_forward_evaluate(
     all_targets: List[float] = []
     all_indices: List[int] = []
 
-    # הכנה למצב Refit עדין
+    # Prepare for refit state
     base_state = copy.deepcopy(model.state_dict())
 
     for t in test_points:
@@ -183,20 +186,20 @@ def walk_forward_evaluate(
         train_loader = DataLoader(Subset(dataset, train_idx), batch_size=batch_size, shuffle=False)
         test_loader  = DataLoader(Subset(dataset, test_idx),  batch_size=1, shuffle=False)
 
-        # נטען משקלי בסיס לפני כל חלון
+        # Load base weights before each window
         model.load_state_dict(base_state)
 
         if refit_per_window:
             if criterion is None:
                 raise ValueError("criterion must be provided when refit_per_window=True")
 
-            model.train()  # מפעיל Dropout בשכבות המודל
+            model.train()  # Activate Dropout in model layers
             optimizer = optim.AdamW(model.parameters(), lr=settings.TRAIN_LR, weight_decay=settings.TRAIN_WEIGHT_DECAY)
 
             for _ in range(int(refit_epochs)):
                 for batch in train_loader:
                     X, y, _ = _unpack_batch(batch)
-                    # Feature dropout (אם X טנזור)
+                    # Feature dropout (if X is Tensor)
                     if isinstance(X, torch.Tensor) and feature_dropout_p > 0.0:
                         X = _feature_dropout(X, feature_dropout_p)
                     X = _to_device(X, device)
@@ -211,7 +214,7 @@ def walk_forward_evaluate(
                     loss.backward()
                     optimizer.step()
 
-        # הערכה על נקודת הבדיקה
+        # Evaluation on test point
         P, T = _eval_on_loader(model, test_loader, device)
         if P.numel() == 0:
             continue
@@ -219,7 +222,7 @@ def walk_forward_evaluate(
         all_targets.append(float(T.squeeze().item()))
         all_indices.append(int(test_idx[0]))
 
-    # חישוב מדדים על פני כל נקודות הבדיקה
+    # Calculate metrics across all test points
     if len(all_preds) == 0:
         metrics = {"mae": float("nan"), "rmse": float("nan"), "r2": float("nan"), "ic": float("nan")}
     else:

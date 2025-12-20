@@ -24,10 +24,31 @@ IND_EXPORT_VALUE = "XPRT-TRD-VL"
 # Utilities
 # ------------------------------------------------
 def _chunked(seq: List[str], size: int = 1) -> List[List[str]]:
+    """
+    Split a sequence into chunks of specified size.
+    
+    Args:
+        seq: Sequence to chunk
+        size: Maximum size of each chunk
+        
+    Returns:
+        List of chunks, each containing at most `size` elements
+    """
     return [seq[i:i+size] for i in range(0, len(seq), size)]
 
 
 def _build_url(reporters: List[str], indicator: str, year: str = "ALL") -> str:
+    """
+    Construct the WITS API URL for a given reporter list, indicator, and year.
+    
+    Args:
+        reporters: List of reporter ISO3 codes
+        indicator: WITS indicator code
+        year: Year string (default "ALL")
+        
+    Returns:
+        Formatted API URL string
+    """
     reps = ";".join(reporters)
     prod = "999999" if indicator.endswith("-PRTNR-SHR") else "Total"
     return f"{API_BASE}/reporter/{reps}/year/{year}/partner/ALL/product/{prod}/indicator/{indicator}?format=JSON"
@@ -201,6 +222,9 @@ def build_trade_edges_csv(
 ) -> str:
 
     # עבדו רק עם המדינות שבמאגר (ונרמול ל-UPPER)
+    if share_threshold < 0:
+        raise ValueError(f"Share threshold must be non-negative, got {share_threshold}")
+
     valid_iso3, ctry = _valid_iso3_set(countries_features_csv)
     reporters_iso3 = [c.upper() for c in reporters_iso3 if str(c).upper() in valid_iso3]
     if not reporters_iso3:
@@ -222,7 +246,9 @@ def build_trade_edges_csv(
     dfs = [df.drop(columns=["INDICATOR"], errors="ignore")
            for df in [imp_share, exp_share, imp_val, exp_val] if not df.empty]
     if not dfs:
-        print("⚠️ No trade data available after fetch; skipping file write.")
+        logger.warning("⚠️ No trade data available after fetch; skipping file write.")
+        # Create empty CSV if it doesn't exist? Or just return?
+        # For now, just return as per original logic but logging instead.
         return out_csv
 
     base = dfs[0]

@@ -4,7 +4,7 @@ import logging
 from collections import defaultdict
 from typing import Optional
 from src.config.settings import settings
-from src.utils.exceptions import DataFetchError, NoDataAvailableError
+from src.utils.exceptions import DataFetchError, NoDataAvailableError, DataValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +40,12 @@ class CountryFeatureCollector:
     # ====================================================
 
     def collect_all(self):
+        """
+        Collect all features for the country.
+        
+        Returns:
+            Dictionary containing country features and metadata.
+        """
         self._load_restcountries()
         self.add_population()
         self.add_gdp_per_capita()
@@ -59,6 +65,7 @@ class CountryFeatureCollector:
     # ====================================================
 
     def _load_restcountries(self):
+        """Fetch base data to `self._restcountries` from RestCountries API (lazy load)."""
         if self._restcountries is not None:
             return
         try:
@@ -181,6 +188,7 @@ class CountryFeatureCollector:
             self.data["inflation"] = 0.0
 
     def add_credit_rating(self):
+        """Add credit rating and outlook from CSV data (mapped to numeric)."""
         rating_order = [
             "SD", "D", "C", "CC", "CCC-", "CCC", "CCC+",
             "B-", "B", "B+", "BB-", "BB", "BB+", "BBB-", "BBB", "BBB+",
@@ -271,6 +279,7 @@ class CountryFeatureCollector:
             self.data["economic_freedom"] = 0.0
 
     def add_currency_info(self):
+        """Fetch FX rate (to USD) and 30-day change from yfinance."""
         if not self.currency:
             self._load_restcountries()
             if not self.currency:
@@ -292,7 +301,8 @@ class CountryFeatureCollector:
             else:
                 self.data["fx_usd"] = 0.0
                 self.data["fx_30d_change_pct"] = 0.0
-        except Exception:
+        except Exception as e:
+            logger.warning(f"Failed to fetch currency info for {self.currency}: {e}")
             self.data["fx_usd"] = 0.0
             self.data["fx_30d_change_pct"] = 0.0
 

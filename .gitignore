@@ -1,26 +1,40 @@
-# Python
+
+# Common ML/Python Ignores
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+*.so
 .Python
 env/
 venv/
+.venv/
 .env
 
-# IntelliJ / vscode
-.idea/
-.vscode/
+# Data artifacts
+data/
+!data/sample/
+!data/raw/.gitkeep
+!data/processed/.gitkeep
 
-# Project Data & Models
-data/raw/
-data/processed/
+# Checkpoints & Logs
 checkpoints/
-output/
-*.pt
-*.parquet
+runs/
+wandb/
+mlruns/
 *.log
+logs/
+output/
 
-# Windows
+# IDE/OS
+.vscode/
+.idea/
+.DS_Store
 Thumbs.db
-Desktop.ini
+*.swp
+
+# Testing
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage.xml
+.coverage
+htmlcov/
