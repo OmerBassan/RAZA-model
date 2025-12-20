@@ -61,16 +61,16 @@ class FusionHead(nn.Module):
 if __name__ == "__main__":
     import pandas as pd
     import torch
-    from config.paths import INDICES_PROCESSED, COUNTRIES_FEATURES
+    from src.config.settings import settings
 
     print("=== Running FusionHead test (real data) ===")
 
     # --- טען index embeddings שנשמרו ---
-    indices_df = pd.read_csv(INDICES_PROCESSED)
+    indices_df = pd.read_csv(settings.INDICES_PROCESSED)
     z_index = torch.tensor(indices_df.filter(like="num_emb_").values, dtype=torch.float)
 
     # --- טען country features (ניקח PCA + importance_score כייצוג בסיסי) ---
-    countries_df = pd.read_csv(COUNTRIES_FEATURES)
+    countries_df = pd.read_csv(settings.COUNTRIES_FEATURES)
     z_country = torch.tensor(
         countries_df.filter(regex=r"^num_pca_").values, dtype=torch.float
     )

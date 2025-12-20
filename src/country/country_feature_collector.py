@@ -2,7 +2,9 @@ import pandas as pd
 import requests
 import logging
 from collections import defaultdict
+from typing import Optional
 from src.config.settings import settings
+from src.utils.exceptions import DataFetchError, NoDataAvailableError
 
 logger = logging.getLogger(__name__)
 
@@ -92,51 +94,90 @@ class CountryFeatureCollector:
     # ====================================================
 
     def add_population(self):
+        """Add population data from RestCountries API."""
         try:
             self._load_restcountries()
             if isinstance(self._restcountries, dict):
-                self.data["population"] = self._restcountries.get("population", 0)
+                population = self._restcountries.get("population", 0)
+                self.data["population"] = population if population else 0
             else:
+                logger.warning(f"No RestCountries data available for {self.country}, setting population to 0")
                 self.data["population"] = 0
-        except Exception:
+        except requests.RequestException as e:
+            logger.warning(f"Network error fetching population for {self.country}: {e}")
+            self.data["population"] = 0
+        except Exception as e:
+            logger.error(f"Unexpected error fetching population for {self.country}: {e}", exc_info=True)
             self.data["population"] = 0
 
     def add_gdp_per_capita(self):
+        """Add GDP per capita data from World Bank API."""
+        if not self._iso3:
+            logger.warning(f"No ISO3 code for {self.country}, cannot fetch GDP per capita")
+            self.data["gdp_per_capita"] = 0.0
+            return
+            
         try:
-            iso3 = (self._iso3 or "").upper()
+            iso3 = self._iso3.upper()
             url = f"https://api.worldbank.org/v2/country/{iso3}/indicator/NY.GDP.PCAP.CD?format=json"
-            res = requests.get(url, timeout=10)
+            res = requests.get(url, timeout=20)  # TODO: Add API_TIMEOUT to settings
+            res.raise_for_status()
             data = res.json()
+            
             if isinstance(data, list) and len(data) > 1 and data[1]:
                 valid = [d for d in data[1] if d.get("value") is not None]
                 if valid:
                     latest = sorted(valid, key=lambda x: int(x.get("date", 0)), reverse=True)[0]
                     self.data["gdp_per_capita"] = float(latest.get("value", 0))
                 else:
+                    logger.info(f"No GDP per capita data available for {self.country} (ISO3: {iso3})")
                     self.data["gdp_per_capita"] = 0.0
             else:
+                logger.info(f"Invalid response format for GDP per capita for {self.country}")
                 self.data["gdp_per_capita"] = 0.0
+        except requests.RequestException as e:
+            logger.warning(f"Network error fetching GDP per capita for {self.country}: {e}")
+            self.data["gdp_per_capita"] = 0.0
+        except (ValueError, KeyError, TypeError) as e:
+            logger.error(f"Data parsing error for GDP per capita for {self.country}: {e}")
+            self.data["gdp_per_capita"] = 0.0
         except Exception as e:
-            logger.error(f"GDP per capita fetch failed for {self.country}: {e}")
+            logger.error(f"Unexpected error fetching GDP per capita for {self.country}: {e}", exc_info=True)
             self.data["gdp_per_capita"] = 0.0
 
     def add_inflation(self):
+        """Add inflation data from World Bank API."""
+        if not self._iso3:
+            logger.warning(f"No ISO3 code for {self.country}, cannot fetch inflation")
+            self.data["inflation"] = 0.0
+            return
+            
         try:
-            iso3 = (self._iso3 or "").lower()
+            iso3 = self._iso3.lower()
             url = f"https://api.worldbank.org/v2/country/{iso3}/indicator/FP.CPI.TOTL.ZG?format=json"
-            res = requests.get(url, timeout=10)
+            res = requests.get(url, timeout=20)  # TODO: Add API_TIMEOUT to settings
+            res.raise_for_status()
             data = res.json()
+            
             if isinstance(data, list) and len(data) > 1 and data[1]:
                 valid = [d for d in data[1] if d.get("value") is not None]
                 if valid:
                     latest = sorted(valid, key=lambda x: int(x.get("date", 0)), reverse=True)[0]
                     self.data["inflation"] = float(latest.get("value", 0))
                 else:
+                    logger.info(f"No inflation data available for {self.country} (ISO3: {iso3})")
                     self.data["inflation"] = 0.0
             else:
+                logger.info(f"Invalid response format for inflation for {self.country}")
                 self.data["inflation"] = 0.0
+        except requests.RequestException as e:
+            logger.warning(f"Network error fetching inflation for {self.country}: {e}")
+            self.data["inflation"] = 0.0
+        except (ValueError, KeyError, TypeError) as e:
+            logger.error(f"Data parsing error for inflation for {self.country}: {e}")
+            self.data["inflation"] = 0.0
         except Exception as e:
-            logger.error(f"Inflation fetch failed for {self.country}: {e}")
+            logger.error(f"Unexpected error fetching inflation for {self.country}: {e}", exc_info=True)
             self.data["inflation"] = 0.0
 
     def add_credit_rating(self):
@@ -159,23 +200,51 @@ class CountryFeatureCollector:
             else:
                 self.data["credit_rating"] = 0
                 self.data["credit_outlook"] = 0
-        except Exception:
+        except FileNotFoundError as e:
+            logger.error(f"Credit ratings file not found: {e}")
+            self.data["credit_rating"] = 0
+            self.data["credit_outlook"] = 0
+        except (KeyError, IndexError) as e:
+            logger.error(f"Missing required columns in credit ratings data for {self.country}: {e}")
+            self.data["credit_rating"] = 0
+            self.data["credit_outlook"] = 0
+        except Exception as e:
+            logger.error(f"Unexpected error reading credit rating for {self.country}: {e}", exc_info=True)
             self.data["credit_rating"] = 0
             self.data["credit_outlook"] = 0
 
     def add_human_freedom(self):
+        """Add human freedom index from CSV data."""
+        if self.hf_df is None:
+            logger.warning(f"No human freedom data provided for {self.country}")
+            self.data["human_freedom"] = 0.0
+            return
+            
         try:
             df = self.hf_df if isinstance(self.hf_df, pd.DataFrame) else pd.read_csv(self.hf_df)
             row = df[df["Country"].str.strip().str.lower() == self.country.lower()]
             if not row.empty:
                 self.data["human_freedom"] = float(row.iloc[0]["Human Freedom Index"])
             else:
+                logger.info(f"No human freedom data found for {self.country}")
                 self.data["human_freedom"] = 0.0
+        except FileNotFoundError as e:
+            logger.error(f"Human freedom file not found: {e}")
+            self.data["human_freedom"] = 0.0
+        except (KeyError, IndexError, ValueError) as e:
+            logger.error(f"Error parsing human freedom data for {self.country}: {e}")
+            self.data["human_freedom"] = 0.0
         except Exception as e:
-            logger.error(f"Error reading human_freedom.csv for '{self.country}': {e}")
+            logger.error(f"Unexpected error reading human freedom for {self.country}: {e}", exc_info=True)
             self.data["human_freedom"] = 0.0
 
     def add_economic_freedom(self):
+        """Add economic freedom index and sub-indices from CSV data."""
+        if self.ef_df is None:
+            logger.warning(f"No economic freedom data provided for {self.country}")
+            self.data["economic_freedom"] = 0.0
+            return
+            
         try:
             df = self.ef_df if isinstance(self.ef_df, pd.DataFrame) else pd.read_csv(self.ef_df)
             row = df[df["Country"].str.strip().str.lower() == self.country.lower()]
@@ -189,9 +258,16 @@ class CountryFeatureCollector:
                     val = row.iloc[0][col]
                     self.data[col.lower().replace(" ", "_")] = float(val) if pd.notna(val) else 0.0
             else:
+                logger.info(f"No economic freedom data found for {self.country}")
                 self.data["economic_freedom"] = 0.0
+        except FileNotFoundError as e:
+            logger.error(f"Economic freedom file not found: {e}")
+            self.data["economic_freedom"] = 0.0
+        except (KeyError, IndexError, ValueError) as e:
+            logger.error(f"Error parsing economic freedom data for {self.country}: {e}")
+            self.data["economic_freedom"] = 0.0
         except Exception as e:
-            logger.error(f"Error reading economic_freedom.csv for '{self.country}': {e}")
+            logger.error(f"Unexpected error reading economic freedom for {self.country}: {e}", exc_info=True)
             self.data["economic_freedom"] = 0.0
 
     def add_currency_info(self):

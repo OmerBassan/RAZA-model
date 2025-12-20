@@ -1,11 +1,16 @@
 # src/country/trade_fetch.py
 from __future__ import annotations
-import os, time
+import os
+import time
+import logging
 from typing import List, Dict, Any, Tuple
 import requests
 import pandas as pd
 
-from config.paths import COUNTRIES_FEATURES
+from src.config.settings import settings
+from src.utils.exceptions import DataFetchError
+
+logger = logging.getLogger(__name__)
 
 API_BASE = "https://wits.worldbank.org/API/V1/SDMX/V21/datasource/tradestats-trade"
 
@@ -48,10 +53,10 @@ def _fetch_indicator(reporters: List[str], indicator: str, year: str = "ALL") ->
                 status = getattr(getattr(e, "response", None), "status_code", None)
                 # אם זה 404 דרך החריג (למקרה ש-raise_for_status זרק כבר)
                 if status == 404:
-                    print(f"⚠️ Skipping {chunk} for {indicator}: 404 Not Found (no data).")
+                    logger.info(f"Skipping {chunk} for {indicator}: 404 Not Found (no data available)")
                     break
                 if attempts >= MAX_RETRIES:
-                    print(f"❌ Failed {indicator} for {chunk} after {attempts} attempts: {e}")
+                    logger.warning(f"Failed {indicator} for {chunk} after {attempts} attempts: {e}")
                     break
                 # ריטריי לשגיאות זמניות (timeouts/5xx/רשת)
                 time.sleep(BASE_BACKOFF * attempts)
@@ -102,8 +107,11 @@ def _parse_sdmx_json(j: Dict[str, Any]) -> pd.DataFrame:
                 except Exception:
                     continue
         return pd.DataFrame.from_records(recs)
+    except (KeyError, IndexError, TypeError) as e:
+        logger.error(f"Failed to parse SDMX JSON structure: {e}")
+        return pd.DataFrame()
     except Exception as e:
-        print(f"⚠️ Failed to parse SDMX JSON: {e}")
+        logger.error(f"Unexpected error parsing SDMX JSON: {e}", exc_info=True)
         return pd.DataFrame()
 
 
@@ -189,7 +197,7 @@ def build_trade_edges_csv(
     share_threshold: float = 3.0,
     year: str = "ALL",
     out_csv: str = "data/raw/bilateral_trade.csv",
-    countries_features_csv: str = COUNTRIES_FEATURES
+    countries_features_csv: str = str(settings.COUNTRIES_FEATURES)
 ) -> str:
 
     # עבדו רק עם המדינות שבמאגר (ונרמול ל-UPPER)
@@ -256,8 +264,11 @@ def build_trade_edges_csv(
         gdp_rep = rep_iso3_upper.map(gmap).fillna(0.0)
         imp_val_usd = pd.to_numeric(edges.get("import_value_usd", 0.0), errors="coerce").fillna(0.0)
         edges["gdp_to_import_ratio"] = (gdp_rep / imp_val_usd.replace(0, pd.NA)).astype(float)
+    except (KeyError, ValueError, ZeroDivisionError) as e:
+        logger.warning(f"Failed to attach GDP ratios: {e}")
+        edges["gdp_to_import_ratio"] = pd.NA
     except Exception as e:
-        print(f"⚠️ Failed to attach GDP ratios: {e}")
+        logger.error(f"Unexpected error computing GDP ratios: {e}", exc_info=True)
         edges["gdp_to_import_ratio"] = pd.NA
 
     # TII
@@ -270,8 +281,11 @@ def build_trade_edges_csv(
             (M_j / M_W).replace(0, pd.NA)
         ).astype(float)
         edges["trade_intensity_index"] = edges["trade_intensity_index"].fillna(0)
+    except (ValueError, ZeroDivisionError) as e:
+        logger.warning(f"Failed to compute Trade Intensity Index: {e}")
+        edges["trade_intensity_index"] = 0.0
     except Exception as e:
-        print(f"⚠️ Failed to compute TII: {e}")
+        logger.error(f"Unexpected error computing TII: {e}", exc_info=True)
         edges["trade_intensity_index"] = 0.0
 
     # שינוי שמות לעקביות עם שאר הפייפליין

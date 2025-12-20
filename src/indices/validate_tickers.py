@@ -6,7 +6,7 @@ import pandas as pd
 import yfinance as yf
 import re
 
-from config.paths import INDICES_RAW, DATA_PROCESSED
+from src.config.settings import settings
 
 # תיקונים ידועים/ידניים (תוכל להרחיב בהמשך)
 KNOWN_FIXES = {
@@ -67,13 +67,13 @@ def main(argv=None):
     ap.add_argument("--limit", type=int, default=0, help="Limit number of tickers to check (0 = no limit)")
     args = ap.parse_args(argv)
 
-    os.makedirs(DATA_PROCESSED, exist_ok=True)
+    os.makedirs(settings.DATA_PROCESSED, exist_ok=True)
 
     # טעינת רשימת הטיקרים
     try:
-        df = pd.read_csv(INDICES_RAW)
+        df = pd.read_csv(settings.INDICES_RAW)
     except Exception as e:
-        print(f"❌ Failed to read INDICES_RAW ({INDICES_RAW}): {e}")
+        print(f"❌ Failed to read INDICES_RAW ({settings.INDICES_RAW}): {e}")
         return 1
 
     if not {"ticker","country","sector"}.issubset(df.columns):
@@ -110,9 +110,9 @@ def main(argv=None):
             invalid_rows.append(t)
 
     # פלטים
-    out_valid = os.path.join(DATA_PROCESSED, "indices_valid.csv")
-    out_invalid = os.path.join(DATA_PROCESSED, "indices_invalid.csv")
-    out_suggest = os.path.join(DATA_PROCESSED, "indices_suggestions.csv")
+    out_valid = str(settings.DATA_PROCESSED / "indices_valid.csv")
+    out_invalid = str(settings.DATA_PROCESSED / "indices_invalid.csv")
+    out_suggest = str(settings.DATA_PROCESSED / "indices_suggestions.csv")
 
     pd.DataFrame({"ticker": valid_rows}).to_csv(out_valid, index=False)
     pd.DataFrame({"ticker": invalid_rows}).to_csv(out_invalid, index=False)
@@ -123,7 +123,7 @@ def main(argv=None):
     print(f"💡 suggestions (mapped): {len(suggestions_rows)} → {out_suggest}")
 
     # הצעה: אם תרצה, כאן אפשר גם להפיק קובץ indices_list_valid.csv מלא (עם country/sector)
-    # df[df['ticker'].isin(valid_rows)].to_csv(os.path.join(DATA_PROCESSED, 'indices_list_valid.csv'), index=False)
+    # df[df['ticker'].isin(valid_rows)].to_csv(str(settings.DATA_PROCESSED / 'indices_list_valid.csv'), index=False)
 
     return 0
 

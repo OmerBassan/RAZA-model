@@ -24,7 +24,7 @@ from torch.utils.data import DataLoader, Subset
 import torch.nn as nn
 import torch.optim as optim
 
-from config import configuration as cfg
+from src.config.settings import settings
 from src.eval.metrics import mae, rmse, r2, ic_spearman
 
 
@@ -141,8 +141,8 @@ def walk_forward_evaluate(
     - model: המודל המאומן (ייעשה לו deepcopy אם refit_per_window=True).
     - dataset: כל אובייקט Dataset שתומך באינדוקס כרונולוגי.
     - device: מכשיר ריצה; אם None ייבחר אוטומטית (cuda אם זמין).
-    - window: גודל חלון אימון; ברירת מחדל cfg.EVAL_TRAIN_WINDOW_WEEKS.
-    - stride: צעד הזזה; ברירת מחדל cfg.EVAL_TEST_STRIDE_WEEKS.
+    - window: גודל חלון אימון; ברירת מחדל settings.EVAL_TRAIN_WINDOW_WEEKS.
+    - stride: צעד הזזה; ברירת מחדל settings.EVAL_TEST_STRIDE_WEEKS.
     - batch_size: גודל באץ' להערכה/אימון בתוך החלון.
     - criterion: פונקציית הפסד; אם None ונעשה refit, תיזרק שגיאה.
     - refit_per_window: אם True, מבצע עדכון משקלים עדין בכל חלון (AdamW).
@@ -158,8 +158,8 @@ def walk_forward_evaluate(
       - "metrics": Dict[str, float]  (MAE/RMSE/R2/IC ממוצעים על כל נקודות הבדיקה)
     """
     device = device or (torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu"))
-    window = int(window or cfg.EVAL_TRAIN_WINDOW_WEEKS)
-    stride = int(stride or cfg.EVAL_TEST_STRIDE_WEEKS)
+    window = int(window or settings.EVAL_TRAIN_WINDOW_WEEKS)
+    stride = int(stride or settings.EVAL_TEST_STRIDE_WEEKS)
 
     N = len(dataset)
     if N <= window:
@@ -191,7 +191,7 @@ def walk_forward_evaluate(
                 raise ValueError("criterion must be provided when refit_per_window=True")
 
             model.train()  # מפעיל Dropout בשכבות המודל
-            optimizer = optim.AdamW(model.parameters(), lr=cfg.TRAIN_LR, weight_decay=cfg.TRAIN_WEIGHT_DECAY)
+            optimizer = optim.AdamW(model.parameters(), lr=settings.TRAIN_LR, weight_decay=settings.TRAIN_WEIGHT_DECAY)
 
             for _ in range(int(refit_epochs)):
                 for batch in train_loader:

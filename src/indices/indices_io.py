@@ -9,8 +9,7 @@ from datetime import date, timedelta
 
 import yfinance as yf
 
-from config.paths import INDICES_RAW, WEEKLY_RETURNS_RAW, COUNTRIES_FEATURES
-from config import configuration as cfg
+from src.config.settings import settings
 
 
 # ----------------------------
@@ -24,12 +23,12 @@ def _load_indices_list() -> pd.DataFrame | None:
     - אם חסר country ויש ISO2 – ננסה למפות ל-country דרך COUNTRIES_FEATURES.
     """
     try:
-        df = pd.read_csv(INDICES_RAW)
+        df = pd.read_csv(settings.INDICES_RAW)
     except FileNotFoundError:
-        print(f"❌ File not found: {INDICES_RAW}")
+        print(f"❌ File not found: {settings.INDICES_RAW}")
         return None
     except Exception as e:
-        print(f"❌ Error while reading {INDICES_RAW}: {e}")
+        print(f"❌ Error while reading {settings.INDICES_RAW}: {e}")
         return None
 
     df = df.copy()
@@ -47,7 +46,7 @@ def _load_indices_list() -> pd.DataFrame | None:
     if "country" not in df.columns:
         if "iso2" in df.columns:
             try:
-                ctry = pd.read_csv(COUNTRIES_FEATURES)
+                ctry = pd.read_csv(settings.COUNTRIES_FEATURES)
                 # COUNTRIES_FEATURES חייב להכיל country (שם), iso2, iso3
                 assert {"country", "iso2", "iso3"}.issubset(ctry.columns), \
                     "countries_features.csv must include country, iso2, iso3"
@@ -57,15 +56,15 @@ def _load_indices_list() -> pd.DataFrame | None:
                 if "country" not in df.columns or df["country"].isna().any():
                     raise ValueError("Failed to map iso2→country for some rows")
             except Exception as e:
-                print(f"❌ Missing 'country' in {INDICES_RAW} and mapping by iso2 failed: {e}")
+                print(f"❌ Missing 'country' in {settings.INDICES_RAW} and mapping by iso2 failed: {e}")
                 return None
         else:
-            print(f"❌ Necessary column 'country' is missing from {INDICES_RAW}")
+            print(f"❌ Necessary column 'country' is missing from {settings.INDICES_RAW}")
             return None
 
     needed = {"ticker", "country", "sector"}
     if not needed.issubset(set(df.columns)):
-        print(f"❌ Necessary columns are missing from {INDICES_RAW}. required: {needed}")
+        print(f"❌ Necessary columns are missing from {settings.INDICES_RAW}. required: {needed}")
         return None
 
     # ניקוי טיפוסים
@@ -91,7 +90,7 @@ def initialize_weekly_returns(returns_history_dict: Dict[str, List[float]],
     returns_history_dict: {ticker: [r0..rN-1]} כאשר r0 הוא השבוע האחרון.
     weeks: N. אם None – נשתמש ב-cfg.INDEX_HISTORY_WEEKS.
     """
-    weeks = int(weeks or getattr(cfg, "INDEX_HISTORY_WEEKS", 52))
+    weeks = int(weeks or settings.INDEX_HISTORY_WEEKS)
     base_df = _load_indices_list()
     if base_df is None:
         return None
@@ -117,7 +116,7 @@ def initialize_weekly_returns(returns_history_dict: Dict[str, List[float]],
             print(f"❌ Error while filling values for {ticker}: {e}")
 
     # שמירה
-    out_path = save_path or WEEKLY_RETURNS_RAW
+    out_path = save_path or str(settings.WEEKLY_RETURNS_RAW)
     try:
         os.makedirs(os.path.dirname(out_path), exist_ok=True)
         df.to_csv(out_path, index=False)
@@ -139,20 +138,20 @@ def update_weekly_returns(new_returns_dict: Dict[str, float],
     קורא מ-WEEKLY_RETURNS_RAW; אם לא קיים – מבצע INIT ריק לפי N וממשיך לעדכן.
     מיישר סכמה: מטא ['ticker','country','sector', ('iso2','iso3' אם קיימים)] + בדיוק N עמודות שבוע.
     """
-    out_path = save_path or WEEKLY_RETURNS_RAW
+    out_path = save_path or str(settings.WEEKLY_RETURNS_RAW)
     weeks = int(getattr(cfg, "INDEX_HISTORY_WEEKS", 52))
 
     # 1) קריאה; אם אין קובץ – INIT ריק ואז קריאה מחדש
     try:
-        df = pd.read_csv(WEEKLY_RETURNS_RAW)
+        df = pd.read_csv(settings.WEEKLY_RETURNS_RAW)
     except FileNotFoundError:
-        print(f"ℹ️ {WEEKLY_RETURNS_RAW} not found. Performing empty INIT with {weeks} weeks and continuing update.")
-        init_df = initialize_weekly_returns({}, weeks=weeks, save_path=WEEKLY_RETURNS_RAW)
+        print(f"ℹ️ {settings.WEEKLY_RETURNS_RAW} not found. Performing empty INIT with {weeks} weeks and continuing update.")
+        init_df = initialize_weekly_returns({}, weeks=weeks, save_path=str(settings.WEEKLY_RETURNS_RAW))
         if init_df is None:
             return None
         df = init_df.copy()
     except Exception as e:
-        print(f"❌ Error reading {WEEKLY_RETURNS_RAW}: {e}")
+        print(f"❌ Error reading {settings.WEEKLY_RETURNS_RAW}: {e}")
         return None
 
     # 2) יישור סכמה: מטא + בדיוק N עמודות שבוע, בסדר הנכון
@@ -285,7 +284,7 @@ def fetch_returns(tickers: List[str], weeks: int | None = None, mode: str = "lat
           "history" -> {ticker: [r0..rN-1]}
     """
     results = {}
-    weeks = int(weeks or getattr(cfg, "INDEX_HISTORY_WEEKS", 52))
+    weeks = int(weeks or settings.INDEX_HISTORY_WEEKS)
 
     for ticker in tickers:
         try:
@@ -334,9 +333,9 @@ if __name__ == "__main__":
         print(f"{t}: {None if seq is None else seq[:5]} ... (len={0 if seq is None else len(seq)})")
 
     print("\n--- Initialize ---")
-    initialize_weekly_returns(history, weeks=weeks, save_path=WEEKLY_RETURNS_RAW)
+    initialize_weekly_returns(history, weeks=weeks, save_path=str(settings.WEEKLY_RETURNS_RAW))
 
     print("\n--- Update ---")
-    update_weekly_returns(latest, save_path=WEEKLY_RETURNS_RAW)
+    update_weekly_returns(latest, save_path=str(settings.WEEKLY_RETURNS_RAW))
 
     print("\n=== End of indices_io check ===")

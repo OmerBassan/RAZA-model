@@ -14,11 +14,7 @@ import pandas as pd
 import numpy as np
 import torch
 
-from config.paths import (
-    DATA_PROCESSED,
-    COUNTRY_PROCESSED,
-    INDICES_PROCESSED,
-)
+from src.config.settings import settings
 from src.data.dataloader import build_fusion_dataset
 
 
@@ -37,7 +33,7 @@ def check_no_nan_inf(df: pd.DataFrame, desc: str):
 
 
 def check_country_edges_integrity():
-    edges_path = os.path.join(DATA_PROCESSED, "country_edges.csv")
+    edges_path = str(settings.DATA_PROCESSED / "country_edges.csv")
     check_file_exists(edges_path, "country_edges")
 
     edges = pd.read_csv(edges_path)
@@ -60,7 +56,7 @@ def check_country_edges_integrity():
 
 
 def check_iso3_consistency(edges: pd.DataFrame):
-    countries_path = os.path.join(DATA_PROCESSED, "countries_features.csv")
+    countries_path = str(settings.DATA_PROCESSED / "countries_features.csv")
     check_file_exists(countries_path, "countries_features")
 
     countries = pd.read_csv(countries_path)
@@ -78,8 +74,8 @@ def check_iso3_consistency(edges: pd.DataFrame):
 
 
 def check_embeddings_files():
-    cty_emb = os.path.join(DATA_PROCESSED, "country_embeddings.csv")
-    idx_emb = os.path.join(DATA_PROCESSED, "indices_embeddings.csv")
+    cty_emb = str(settings.DATA_PROCESSED / "country_embeddings.csv")
+    idx_emb = str(settings.DATA_PROCESSED / "indices_embeddings.csv")
 
     check_file_exists(cty_emb, "country_embeddings")
     check_file_exists(idx_emb, "indices_embeddings")
@@ -105,9 +101,9 @@ def run_all_checks():
     print("🔍 Running RAZA integration checks...\n")
 
     # --- 1. קבצים בסיסיים ---
-    check_file_exists(os.path.join(DATA_PROCESSED, "countries_features.csv"), "countries_features")
-    check_file_exists(os.path.join(DATA_PROCESSED, "indices_embeddings.csv"), "indices_embeddings")
-    check_file_exists(os.path.join(DATA_PROCESSED, "country_edges.csv"), "country_edges")
+    check_file_exists(str(settings.DATA_PROCESSED / "countries_features.csv"), "countries_features")
+    check_file_exists(str(settings.DATA_PROCESSED / "indices_embeddings.csv"), "indices_embeddings")
+    check_file_exists(str(settings.DATA_PROCESSED / "country_edges.csv"), "country_edges")
 
     # --- 2. גרף מדינות ---
     edges = check_country_edges_integrity()
