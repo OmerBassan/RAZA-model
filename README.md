@@ -1,50 +1,123 @@
+# 🌍 RAZA: Graph-Aware Market & Macro Forecasting
 
-# Graph-aware Market & Macro Forecasting (RAZA)
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge&logo=python)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c?style=for-the-badge&logo=pytorch)
+![GNN](https://img.shields.io/badge/GNN-PyG-green?style=for-the-badge&logo=graph)
+![License](https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge)
 
-![Python](https://img.shields.io/badge/python-3.10%2B-blue)
-![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c)
-![GNN](https://img.shields.io/badge/Graph_Neural_Networks-PyG-green)
-![License](https://img.shields.io/badge/license-MIT-lightgrey)
+> **"Can a graph of global trade flows help predict the S&P 500?"**
 
-**RAZA** is a production-grade forecasting system designed to predict short-term (1-week ahead) market index returns. It uniquely integrates global macroeconomic relationships (via Graph Neural Networks on trade data) with micro-market signals (via Temporal Convolutional Networks on index returns).
+**RAZA** is a production-grade forecasting system that bridges the gap between **Macroeconomics** and **Deep Learning**. Unlike standard models that rely solely on historical price data, RAZA integrates global trade networks (GNN) with technical market signals (TCN) to predict short-term index returns.
 
 ---
 
-## 🏗️ System Architecture
+## 🧠 The Architecture: Dual-Branch Fusion
 
-The model uses a **Dual-Branch Fusion Architecture**:
+RAZA utilizes a hybrid neural network architecture designed to capture both global context and local market trends.
 
-```mermaid
-graph TD
-    subgraph "Global Context"
-    A[Country Features] --> B("GNN / GAT")
-    C[Trade Network] --> B
-    B --> D[Country Embeddings]
-    end
+![Model Architecture](path/to/your/infographic.jpg)
+*(Note: Replace this path with the actual link to your architecture diagram)*
 
-    subgraph "Market Signals"
-    E[Index Returns Time-Series] --> F("1D CNN / Temporal Conv")
-    F --> G[Index Embeddings]
-    end
+### 1. Macro Branch (Global Context) 🌐
+* **Tech:** Graph Attention Networks (GAT).
+* **Logic:** Models the world economy as a graph where **Nodes** are countries and **Edges** are import/export flows.
+* **Output:** Generates a rich embedding for each country, capturing how economic shocks propagate through the global supply chain.
 
-    D --> H(Fusion Layer - MLP)
-    G --> H
-    H --> I["Final Prediction (t+1)"]
-```
+### 2. Market Branch (Technical Signals) 📈
+* **Tech:** Temporal Conv1D (TCN).
+* **Logic:** Processes sector-specific indices to identify fast-moving technical patterns and trends.
+* **Output:** Produces a time-aware embedding of market sentiment.
 
-For more details, see [Architecture Documentation](docs/architecture.md).
+### 3. Fusion Layer ⚛️
+* **Logic:** Merges the macro-economic embeddings with technical market signals to output a final $\alpha$ forecast (t+1 return).
 
 ---
 
 ## 🚀 Key Features
 
-*   **Graph-Based Reasoning:** Explicitly models the global supply chain and economic dependencies between nations.
-*   **Walk-Forward Validation:** Implements a rigorous validation scheme that simulates real-world production deployment (training on past, strictly predicting future).
-*   **Production Engineering:**
-    *   **Type-Safe Configuration:** Centralized settings management using `pydantic`.
-    *   **Reproducibility:** Explicit seeding for deterministic training runs.
-    *   **Robust Data Pipeline:** Cached data loading and validated ingestion steps.
-    *   **Comprehensive Testing:** Unit and integration tests ensure stability.
+* **Production-First Engineering:** Built with strict type-safety (`Pydantic`) and modular pipelines, moving away from "notebook spaghetti code."
+* **Walk-Forward Validation:** Implements a rigorous evaluation scheme to simulate real-world deployment and prevent **Look-Ahead Bias** (a common pitfall in financial ML).
+* **Graph-Based Reasoning:** Explicitly models dependencies between nations rather than treating them as isolated features.
+* **Reproducible Pipelines:** Separated ETL steps for Country Features, Trade Graphs, and Market Data.
+
+---
+
+## 🛠️ Installation & Setup
+
+### 1. Clone the repository
+```bash
+git clone [https://github.com/OmerBassan/RAZA-model.git](https://github.com/OmerBassan/RAZA-model.git)
+cd raza-model
+
+```
+
+### 2. Set up the environment
+
+```bash
+# It is recommended to use a virtual environment
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+```
+
+### 3. Configuration
+
+Create a `.env` file to override default settings (managed via `src/config/settings.py`):
+
+```bash
+cp .env.example .env
+
+```
+
+*Example `.env`:*
+
+```ini
+TRAIN_DEVICE=cuda
+TRAIN_BATCH_SIZE=64
+INDEX_HISTORY_WEEKS=52
+
+```
+
+---
+
+## 🏃‍♂️ Usage
+
+### Step 1: Feature Engineering
+
+Run the pipelines to generate the graph and index artifacts:
+
+```bash
+# 1. Process Macro Data & Build Trade Graph
+python -m src.preprocessing.country_features
+python -m src.preprocessing.trade_graph
+
+# 2. Fetch Market Data & Create Embeddings
+python scripts/fetch_data.py --mode history --weeks 52
+python -m src.preprocessing.market_indices
+
+```
+
+### Step 2: Training (Walk-Forward)
+
+Launch the training loop. This will automatically handle the time-series splitting.
+
+```bash
+python -m src.training.trainer
+
+```
+
+*Checkpoints and logs will be saved to the `checkpoints/` directory.*
+
+---
+
+## 📊 Methodology & Metrics
+
+* **Loss Function:** Huber Loss (Robust to outliers).
+* **Primary Metric:** Information Coefficient (IC) - Spearman correlation between predicted and actual ranks.
+* **Validation:** Expanding Window Walk-Forward Validation.
 
 ---
 
@@ -55,130 +128,25 @@ src/
 ├── config/           # Pydantic settings & env handling
 ├── country/          # Macro feature collection & Trade graph logic
 ├── data/             # Datasets & Dataloaders (FusionDataset)
-├── eval/             # Walk-Forward validation & Metrics (IC, MAE)
 ├── modeling/         # PyTorch Modules (GNN, TCN, FusionHead)
-├── preprocessing/    # ETL pipelines (Country, Trade, Market Indices)
+├── preprocessing/    # ETL pipelines
 ├── training/         # Training loop & Checkpointing
 └── utils/            # Logging, Seeds, Exceptions
 
-scripts/
-├── fetch_data.py         # Entrypoint to fetch YF market data
-├── smoke_test.py         # Fast E2E sanity check
-└── integration_checks.py # Data integrity validation
-
-tests/                    # Pytest suite
-docs/                     # Documentation & Assets
 ```
 
 ---
 
-## ⚡ Quickstart
+## 🤝 Contributing
 
-### 1. Installation
+Contributions are welcome! Please open an issue or submit a PR for any improvements.
 
-```bash
-# Clone the repo
-git clone https://github.com/yourusername/raza-model.git
-cd raza-model
+## 📝 License
 
-# Create environment (recommended)
-python -m venv venv
-# Linux/Mac:
-source venv/bin/activate
-# Windows:
-.\venv\Scripts\activate
-
-# Install dependencies
-pip install -r requirements.txt
-```
-
-### 2. Environment Setup
-
-Create a `.env` file (optional) to override defaults:
-
-```bash
-cp .env.example .env  # Or just create one
-```
-
-**Example `.env`:**
-```ini
-TRAIN_DEVICE=cuda
-TRAIN_BATCH_SIZE=64
-INDEX_HISTORY_WEEKS=52
-```
-
-### 3. Data Preparation
-
-Build the necessary artifacts (Features -> Graph -> Embeddings):
-
-```bash
-# 1. Process Country Features & Trade Graph
-python -m src.preprocessing.country_features
-python -m src.preprocessing.trade_graph
-
-# 2. Fetch Market Data & Create Embeddings
-python scripts/fetch_data.py --mode history --weeks 52
-python -m src.preprocessing.market_indices
-```
-
-### 4. Training
-
-Run the training loop (includes Walk-Forward Verification):
-
-```bash
-python -m src.training.trainer
-```
-
-*Outputs will be saved to `checkpoints/`.*
+This project is licensed under the MIT License - see the [LICENSE](https://www.google.com/search?q=LICENSE) file for details.
 
 ---
 
-## ⚙️ Configuration
+### Author
 
-Configuration is managed via `src/config/settings.py`. Key parameters (overridable via `.env`):
-
-| Parameter | Default | Description |
-| :--- | :--- | :--- |
-| `TRAIN_EPOCHS` | `50` | Training epochs per cycle |
-| `TRAIN_LR` | `1e-3` | Learning rate (AdamW) |
-| `TRAIN_DEVICE` | `cpu` | `cpu` or `cuda` |
-| `INDEX_HISTORY_WEEKS` | `52` | Lookback window size |
-| `EVAL_WALKFORWARD_ENABLED` | `True` | enable rigorous time-series eval |
-
----
-
-## 🧪 Development
-
-### Running Tests
-
-```bash
-# Run full suite
-pytest
-
-# Run fast sanity check
-python scripts/smoke_test.py
-```
-
-### Code Style
-
-We use `black` and `ruff`.
-
-```bash
-pip install -r requirements-dev.txt
-ruff check .
-black .
-```
-
----
-
-## 📊 Methodology
-
-*   **Primary Metric:** **Information Coefficient (IC)** - Spearman correlation between predicted and actual ranks.
-*   **Loss Function:** **Huber Loss** - Robust regression loss.
-*   **Data Split:** Pure Walk-Forward (Expanding Window) to prevent look-ahead bias.
-
----
-
-## License
-
-TBD.
+**Omer Bassan** - [LinkedIn](https://www.google.com/search?q=https://www.linkedin.com/in/omer-bassan/)
