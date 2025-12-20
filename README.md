@@ -16,13 +16,13 @@ The model uses a **Dual-Branch Fusion Architecture**:
 
 ```mermaid
 graph TD
-    subgraph "Macro Branch (Global Context)"
-    A[Country Features] --> B("GraphSAGE / GAT")
+    subgraph "Global Context"
+    A[Country Features] --> B("GNN / GAT")
     C[Trade Network] --> B
     B --> D[Country Embeddings]
     end
 
-    subgraph "Micro Branch (Market Signals)"
+    subgraph "Market Signals"
     E[Index Returns Time-Series] --> F("1D CNN / Temporal Conv")
     F --> G[Index Embeddings]
     end
